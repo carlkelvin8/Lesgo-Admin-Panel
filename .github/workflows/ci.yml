@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "hardening/**", "codex/**", "fix/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: PHPUnit + asset build + audits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, intl, gd, zip, sodium
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: composer audit --locked
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      # Views use @vite(), so the manifest must exist or ~90 feature tests fail with HTTP 500.
+      - run: npm run build
+      # Tests need an app key but no .env file; generate a throwaway one for this run only.
+      - name: PHPUnit
+        run: |
+          export APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
+          php artisan test
+      - name: Production configuration guard (safe values only)
+        env:
+          APP_ENV: production
+          APP_DEBUG: "false"
+          APP_URL: https://admin.example.com
+          SESSION_SECURE_COOKIE: "true"
+        run: |
+          export APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
+          php artisan lesgo-admin:preflight
