@@ -28,12 +28,13 @@ final class TestDatabaseGuard
             return; // in-memory or a local file
         }
 
+        // host may be a string or array, and read/write splits carry their own hosts (review L4).
         $hosts = [];
-        foreach ((array) ($connection['host'] ?? []) as $host) {
-            $hosts[] = (string) $host;
-        }
-        foreach (["url"] as $key) {
-            $url = (string) ($connection[$key] ?? '');
+        foreach ([$connection, $connection['read'] ?? [], $connection['write'] ?? []] as $part) {
+            foreach ((array) ($part['host'] ?? []) as $host) {
+                $hosts[] = (string) $host;
+            }
+            $url = (string) ($part['url'] ?? '');
             if ($url !== '') {
                 $hosts[] = (string) (parse_url($url, PHP_URL_HOST) ?? '');
             }

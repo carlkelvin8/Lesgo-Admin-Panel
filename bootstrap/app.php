@@ -17,14 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Behind a TLS-terminating proxy (Render, Laravel Cloud, Cloudflare) the app only sees plain
-        // HTTP unless the proxy is trusted: cookies would not be marked Secure and generated URLs
-        // would be http://. Set TRUSTED_PROXIES to "*" (all hops are your own infrastructure) or a
-        // comma-separated list of proxy IPs/CIDRs. Unset = forwarded headers are ignored.
-        $trusted = trim((string) env('TRUSTED_PROXIES', ''));
-        if ($trusted !== '') {
-            $middleware->trustProxies(at: $trusted === '*' ? '*' : array_map('trim', explode(',', $trusted)));
-        }
+        // Trusted proxies are configured in ProxyTrust (app/Support) (called from AppServiceProvider)
+        // so they come from config (works with config:cache) and never trust X-Forwarded-Host.
 
         $middleware->web(append: [
             ContentSecurityPolicy::class,

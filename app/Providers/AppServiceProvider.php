@@ -20,6 +20,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->guardProductionConfiguration();
+        \App\Support\ProxyTrust::configure();
 
         ResetPassword::createUrlUsing(function (object $notifiable, string $token): string {
             return route('admin.password.reset', [
