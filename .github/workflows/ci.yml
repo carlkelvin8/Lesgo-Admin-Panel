@@ -47,3 +47,44 @@ jobs:
         run: |
           export APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
           php artisan lesgo-admin:preflight
+
+  test-postgres:
+    # The admin panel reads/writes the same PostgreSQL 15 database as the API in production.
+    name: PHPUnit (PostgreSQL 15)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lesgo_admin_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_DATABASE: lesgo_admin_test
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      DB_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_pgsql, pgsql, bcmath, intl, gd, zip, sodium
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: npm ci
+      - run: npm run build
+      - name: PHPUnit on PostgreSQL
+        run: |
+          export APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
+          php artisan test
