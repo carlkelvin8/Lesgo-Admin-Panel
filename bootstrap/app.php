@@ -17,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Trusted proxies are configured in ProxyTrust (app/Support) (called from AppServiceProvider)
+        // so they come from config (works with config:cache) and never trust X-Forwarded-Host.
+
         $middleware->web(append: [
             ContentSecurityPolicy::class,
             PreventHtmlCaching::class,
