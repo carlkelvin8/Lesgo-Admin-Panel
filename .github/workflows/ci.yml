@@ -38,12 +38,11 @@ jobs:
         run: |
           export APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
           php artisan test
-      - name: Production configuration guard (safe values only)
+      - name: Production configuration guard with default secure cookie setting
         env:
           APP_ENV: production
           APP_DEBUG: "false"
           APP_URL: https://admin.example.com
-          SESSION_SECURE_COOKIE: "true"
         run: |
           export APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
           php artisan lesgo-admin:preflight
