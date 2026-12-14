@@ -13,6 +13,7 @@ use App\Models\RatingReview;
 use App\Models\SecurityEvent;
 use App\Models\SupportTicket;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,8 @@ use Throwable;
 
 class DashboardService
 {
+    private const PAGE_CACHE_PREFIX = 'dashboard:all:v2:';
+
     /**
      * Statuses treated as successfully paid regardless of provider vocabulary.
      */
@@ -37,49 +40,43 @@ class DashboardService
     //  Public API — called by the controller
     // ──────────────────────────────────────────────────────────────────────────
 
-    /**
-     * Load all dashboard data, using the cache when available.
-     *
-     * Concurrency::run() requires closures to be serialisable (they must be
-     * defined inside a named file, not generated at call-time via eval / artisan
-     * tinker / etc.).  Rather than risk a silent crash-and-double-execute, we
-     * run the queries sequentially.  The page-level cache (120 s TTL) means the
-     * sequential path is only hit on a cold load, which is fast enough.
-     */
     public function getAll(int $days = 7): array
     {
-        $cached = Cache::get('dashboard:all:'.$days);
-        if ($cached !== null && is_array($cached)) {
-            // The three chart datasets are refreshed on every hit: they are cheap
-            // (indexed) and must never be served stale/empty from the combined
-            // payload, otherwise charts render blank even though the page shows.
-            $cached['dailyRevenue']    = $this->fetchDailyRevenue($days);
-            $cached['orderStatusDist'] = $this->fetchOrderStatusDistribution();
-            $cached['dailyUsers']      = $this->fetchDailyUsers($days);
-            return $cached;
+        $cacheKey = self::PAGE_CACHE_PREFIX.$days;
+        $result = Cache::get($cacheKey);
+
+        if (! is_array($result)) {
+            // Production cache stores reject serialized PHP objects.
+            $result = [
+                'stats' => $this->fetchStats(),
+                'recentOrders' => $this->fetchRecentOrders()->map(fn (Order $order) => [
+                    ...$order->only(['id', 'status', 'actual_fare', 'estimated_fare']),
+                    'customer' => $order->customer?->only(['name', 'email']),
+                ])->all(),
+                'recentUsers' => $this->fetchRecentUsers()->map(fn (User $user) => [
+                    ...Arr::only($user->attributesToArray(), ['name', 'email', 'role', 'status', 'created_at']),
+                    'avatar' => $user->profileImageUrl() ?: ($user->profile_picture ?: ($user->profile_photo_url ?: $user->avatar)),
+                ])->all(),
+                'topPartners' => array_map(function (array $entry): array {
+                    $entry['partner'] = $entry['partner']->toArray();
+
+                    return $entry;
+                }, $this->fetchTopPartners($days)),
+            ];
+
+            try {
+                Cache::put($cacheKey, $result, 120);
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
 
-        $stats           = $this->fetchStats();
-        $recentOrders    = $this->fetchRecentOrders();
-        $recentUsers     = $this->fetchRecentUsers();
-        $dailyRevenue    = $this->fetchDailyRevenue($days);
-        $orderStatusDist = $this->fetchOrderStatusDistribution();
-        $dailyUsers      = $this->fetchDailyUsers($days);
-        $topPartners     = $this->fetchTopPartners($days);
-
-        $result = compact(
-            'stats', 'recentOrders', 'recentUsers',
-            'dailyRevenue', 'orderStatusDist', 'dailyUsers', 'topPartners'
-        );
-
-        // Cache the combined payload (120 s) so subsequent hits are instant.
-        try {
-            Cache::put('dashboard:all:'.$days, $result, 120);
-        } catch (Throwable $e) {
-            report($e);
-        }
-
-        return $result;
+        return [
+            ...$result,
+            'dailyRevenue' => $this->fetchDailyRevenue($days),
+            'orderStatusDist' => $this->fetchOrderStatusDistribution(),
+            'dailyUsers' => $this->fetchDailyUsers($days),
+        ];
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -129,7 +126,7 @@ class DashboardService
             'dashboard:order_status_dist',
         ];
         foreach ([7, 14, 30, 90] as $d) {
-            $keys[] = "dashboard:all:{$d}";
+            $keys[] = self::PAGE_CACHE_PREFIX.$d;
             $keys[] = "dashboard:daily_revenue:{$d}";
             $keys[] = "dashboard:daily_users:{$d}";
             $keys[] = "dashboard:top_partners:{$d}";

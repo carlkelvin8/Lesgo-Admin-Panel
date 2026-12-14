@@ -16,8 +16,6 @@ class DashboardController extends Controller
         $days = (int) request('days', 7);
         $days = max(1, min(90, $days));
 
-        // All seven queries run concurrently inside getAll(); the combined result
-        // is also stored as a single cache entry so subsequent hits are instant.
         $data = $this->dashboardService->getAll($days);
 
         $stats                 = $data['stats'];

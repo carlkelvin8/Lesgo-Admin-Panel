@@ -237,11 +237,10 @@
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                         @forelse($recent_orders as $order)
-                            @if(is_string($order) || ! is_object($order)) @continue @endif
-                            @php $orderId = data_get($order, 'id'); $orderCustomer = data_get($order, 'customer'); @endphp
+                            @php $orderId = $order['id']; $orderCustomer = $order['customer']; @endphp
                             <tr class="hover:bg-gray-50 dark:hover:bg-gray-800">
                                 <td class="px-4 py-4" data-label="Order ID">
-                                    <a href="{{ $orderId ? route('admin.orders.show', $order) : '#' }}" class="font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300">#{{ $orderId }}</a>
+                                    <a href="{{ $orderId ? route('admin.orders.show', $orderId) : '#' }}" class="font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300">#{{ $orderId }}</a>
                                 </td>
                                 <td class="px-4 py-4" data-label="Customer">
                                     <div>
@@ -250,7 +249,7 @@
                                     </div>
                                 </td>
                                 <td class="px-4 py-4" data-label="Total">
-                                    <span class="font-medium text-gray-900 dark:text-white">₱{{ number_format((float) ($order->actual_fare ?? $order->estimated_fare ?? 0), 2) }}</span>
+                                    <span class="font-medium text-gray-900 dark:text-white">₱{{ number_format((float) ($order['actual_fare'] ?? $order['estimated_fare'] ?? 0), 2) }}</span>
                                 </td>
                                 <td class="px-4 py-4" data-label="Status">
                                     <x-status-badge :status="data_get($order, 'status', 'unknown')" />
@@ -289,14 +288,10 @@
                     </thead>
                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                         @forelse($recent_users as $user)
-                            @if(is_string($user) || ! is_object($user)) @continue @endif
-                            @php 
-                                $userName = data_get($user, 'name', 'N/A'); 
+                            @php
+                                $userName = data_get($user, 'name', 'N/A');
                                 $userEmail = data_get($user, 'email', '');
-                                $userAvatar = (method_exists($user, 'profileImageUrl') ? $user->profileImageUrl() : null)
-                                ?: data_get($user, 'profile_picture')
-                                ?: data_get($user, 'profile_photo_url')
-                                ?: data_get($user, 'avatar');
+                                $userAvatar = $user['avatar'];
                                 if ($userAvatar && !\Illuminate\Support\Str::startsWith($userAvatar, ['http://','https://'])) {
                                     try { $userAvatar = \Illuminate\Support\Facades\Storage::disk(config('filesystems.default') === 's3' ? 's3' : 'public')->url($userAvatar); } catch (\Throwable $e) {}
                                 }

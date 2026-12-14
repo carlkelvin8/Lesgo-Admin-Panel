@@ -81,6 +81,9 @@ class DashboardTopPartnersTest extends TestCase
 
     public function test_dashboard_page_renders_top_partners_table(): void
     {
+        config(['cache.stores.array.serialize' => true]);
+        app('cache')->forgetDriver('array');
+
         $partner = Partner::factory()->create(['name' => 'Render Eatery']);
         $category = MenuCategory::create([
             'partner_id' => $partner->id,
@@ -112,9 +115,13 @@ class DashboardTopPartnersTest extends TestCase
             'status' => 'delivered',
         ]);
 
+        $this->get(route('admin.dashboard'))->assertOk()->assertSee('Render Eatery');
+        $partner->updateQuietly(['name' => 'Updated Eatery']);
+
         $this->get(route('admin.dashboard'))
             ->assertOk()
             ->assertSee('Render Eatery')
-            ->assertSee('₱100.00');
+            ->assertSee('₱100.00')
+            ->assertSee(route('admin.orders.show', $order->id));
     }
 }
