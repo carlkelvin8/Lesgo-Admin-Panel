@@ -41,6 +41,9 @@ class PhoneVerificationAndOrdersTest extends TestCase
             'user_id' => $this->admin->id,
         ]);
         $this->get(route('admin.users.show', $user))->assertSee('Verified')->assertDontSee('Verify phone number');
+
+        $this->post(route('admin.users.verify-phone', $user))->assertRedirect();
+        $this->assertSame(1, \App\Models\AuditLog::where('action', 'verify_phone')->where('resource_id', $user->id)->count());
     }
 
     public function test_user_without_a_phone_cannot_be_marked_verified(): void

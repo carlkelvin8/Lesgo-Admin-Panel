@@ -333,6 +333,35 @@ class UserController extends Controller
                 : 'User updated successfully.');
     }
 
+    public function verifyPhone(Request $request, User $user)
+    {
+        return DB::transaction(function () use ($request, $user) {
+            $current = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_if($current->isAdmin(), 403);
+
+            if (blank($current->phone_number)) {
+                return back()->withErrors(['user' => 'Add a phone number before verifying it.']);
+            }
+
+            if ($current->phone_verified_at === null) {
+                $current->forceFill(['phone_verified_at' => now()])->save();
+
+                AuditLog::create([
+                    'user_id' => $request->user()->id,
+                    'event_type' => 'admin_action',
+                    'event_category' => 'user_management',
+                    'action' => 'verify_phone',
+                    'description' => 'Administrator manually verified a phone number.',
+                    'resource_type' => 'User',
+                    'resource_id' => $current->id,
+                    'ip_address' => $request->ip(),
+                ]);
+            }
+
+            return redirect()->route('admin.users.show', $current)->with('success', 'Phone number verified.');
+        });
+    }
+
     public function toggleStatus(User $user)
     {
         if ($user->is(auth()->user()) && $user->is_active) {

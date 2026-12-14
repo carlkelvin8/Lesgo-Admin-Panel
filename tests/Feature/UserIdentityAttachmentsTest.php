@@ -68,7 +68,7 @@ class UserIdentityAttachmentsTest extends TestCase
                 ->assertViewHas('users', fn ($users) => $users->pluck('id')->all() === [$user->id]);
         }
         $this->get(route('admin.users.show', $missing))->assertSee('No number linked');
-        $this->get(route('admin.users.show', $verified))->assertSee('OTP verified');
+        $this->get(route('admin.users.show', $verified))->assertSee('>Verified</span>', false);
 
         $this->put(route('admin.users.update', $verified), [
             'name' => 'Updated Customer',
