@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderTrackingEvent;
 use App\Support\CsvFormatter;
 use App\Traits\SearchEscaping;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -18,16 +19,30 @@ class OrderController extends Controller
 
     public function index(Request $request)
     {
-        $query = Order::with(['customer', 'partner', 'driver']);
+        $query = $this->filteredOrders($request)->with(['customer', 'partner'])->withItemsTotal();
+
+        // The longest-waiting booking comes first when clearing the backlog.
+        $request->status === 'unresolved' ? $query->oldest()->orderBy('id') : $query->latest()->orderByDesc('id');
+        $orders = $query->paginate(20)->withQueryString();
+
+        return view('admin.orders.index', compact('orders'));
+    }
+
+    private function filteredOrders(Request $request): Builder
+    {
+        $query = Order::query();
 
         if ($request->filled('search')) {
-            $search = $this->escapeLikePattern($request->search);
-            $query->where(function ($q) use ($search) {
-                if (is_numeric($search)) {
-                    $q->where('id', (int) $search);
+            $search = trim($request->string('search')->toString());
+            $pattern = '%'.$this->escapeLikePattern($search).'%';
+            $number = str_starts_with($search, '#') ? substr($search, 1) : $search;
+            $query->where(function (Builder $matches) use ($number, $pattern) {
+                $matches->whereHas('customer', fn (Builder $customer) => $customer->whereRaw($this->searchLikeSql('name'), [$pattern]))
+                    ->orWhereHas('partner', fn (Builder $partner) => $partner->whereRaw($this->searchLikeSql('name'), [$pattern]));
+
+                if (ctype_digit($number)) {
+                    $matches->orWhereKey((int) $number);
                 }
-                $q->orWhereHas('customer', fn ($cq) => $cq->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('partner', fn ($pq) => $pq->where('name', 'like', "%{$search}%"));
             });
         }
 
@@ -49,11 +64,7 @@ class OrderController extends Controller
             $query->where('created_at', '<=', $request->date_to.' 23:59:59');
         }
 
-        // The longest-waiting booking comes first when clearing the backlog.
-        $request->status === 'unresolved' ? $query->oldest()->orderBy('id') : $query->latest()->orderByDesc('id');
-        $orders = $query->paginate(20)->withQueryString();
-
-        return view('admin.orders.index', compact('orders'));
+        return $query;
     }
 
     public function show(Order $order)
@@ -127,36 +138,7 @@ class OrderController extends Controller
 
     public function export(Request $request)
     {
-        $query = Order::with(['customer', 'partner', 'driver.user']);
-
-        if ($request->filled('search')) {
-            $search = $this->escapeLikePattern($request->search);
-            $query->where(function ($q) use ($search) {
-                if (is_numeric($search)) {
-                    $q->where('id', (int) $search);
-                }
-                $q->orWhereHas('customer', fn ($cq) => $cq->where('name', 'like', "%{$search}%"))
-                    ->orWhereHas('partner', fn ($pq) => $pq->where('name', 'like', "%{$search}%"));
-            });
-        }
-
-        if ($request->status === 'unresolved') {
-            $query->unresolved();
-        } elseif ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
-        if ($request->filled('payment_status')) {
-            $query->where('payment_status', $request->payment_status);
-        }
-
-        if ($request->filled('date_from')) {
-            $query->where('created_at', '>=', $request->date_from);
-        }
-
-        if ($request->filled('date_to')) {
-            $query->where('created_at', '<=', $request->date_to.' 23:59:59');
-        }
+        $query = $this->filteredOrders($request)->with(['customer', 'partner', 'driver.user']);
 
         $headers = [
             'Content-Type' => 'text/csv',
@@ -168,7 +150,7 @@ class OrderController extends Controller
             $file = fopen('php://output', 'w');
             fputcsv($file, ['Order ID', 'Customer', 'Partner', 'Driver', 'Status', 'Payment Status', 'Fare', 'Date']);
 
-            $query->latest()->chunk(500, function ($orders) use ($file) {
+            $query->latest()->orderByDesc('id')->chunk(500, function ($orders) use ($file) {
                 foreach ($orders as $order) {
                     fputcsv($file, [
                         $order->id,
