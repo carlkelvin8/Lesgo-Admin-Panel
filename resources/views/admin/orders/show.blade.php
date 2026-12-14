@@ -68,7 +68,7 @@
         </div>@if($order->proof_uploaded_at)<p class="mt-3 text-xs text-gray-500">Uploaded {{ $order->proof_uploaded_at->format('M d, Y H:i') }}</p>@endif</section>
         @endif
 
-        <!-- Update Status -->
+        @if(auth()->user()->hasAdminPermission('orders.manage'))
         <div class="bg-white rounded-xl shadow-sm p-6">
             <h3 class="font-semibold text-gray-800 mb-4">Update Status</h3>
             <form method="POST" action="{{ route('admin.orders.status', $order) }}">
@@ -76,19 +76,22 @@
                 @method('PATCH')
                 <div class="flex flex-wrap gap-3 items-end">
                     <div class="flex-1 min-w-[200px]">
-                        <select aria-label="Order status" name="status" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
-                            @foreach(['pending','accepted','driver_arrived','in_progress','picked_up','completed','cancelled'] as $s)
-                                <option value="{{ $s }}" {{ $order->status === $s ? 'selected' : '' }}>{{ ucfirst(str_replace('_', ' ', $s)) }}</option>
+                        <select aria-label="Order status" name="status" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="" disabled @selected(! in_array(old('status', $order->status), \App\Models\Order::API_EDITABLE_STATUSES, true))>Choose a status</option>
+                            @foreach(\App\Models\Order::API_EDITABLE_STATUSES as $s)
+                                <option value="{{ $s }}" @selected(old('status', $order->status) === $s)>{{ \App\Models\Order::STATUS_LABELS[$s] }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div class="flex-1 min-w-[200px]">
-                        <input type="text" aria-label="Cancellation reason" name="cancel_reason" placeholder="Cancel reason (if cancelling)" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                        <input type="text" aria-label="Cancellation reason" name="cancel_reason" maxlength="255" value="{{ old('cancel_reason') }}" placeholder="Cancel reason (if cancelling)" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
                     </div>
                     <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg text-sm font-medium">Update</button>
                 </div>
             </form>
         </div>
+
+        @endif
 
         <div class="bg-white rounded-xl shadow-sm p-6">
             <h3 class="font-semibold text-gray-800 mb-4">Upload proof images</h3>

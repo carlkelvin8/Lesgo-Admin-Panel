@@ -33,6 +33,11 @@ class Order extends Model
 
     private const CASH_METHODS = ['cash', 'cod'];
 
+    public const API_EDITABLE_STATUSES = [
+        'pending', 'searching_driver', 'ready_for_pickup', 'accepted', 'driver_arrived_at_pickup',
+        'in_progress', 'picked_up', 'completed', 'cancelled',
+    ];
+
     public const FINAL_STATUSES = ['completed', 'delivered', 'cancelled'];
 
     private const WAITING_FOR_RIDER_STATUSES = ['pending', 'searching_driver', 'ready_for_pickup'];

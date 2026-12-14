@@ -46,6 +46,10 @@ return [
         'webhook_token' => env('SMS_WEBHOOK_TOKEN'),
     ],
 
+    'lesgo_api' => [
+        'base_url' => env('LESGO_API_BASE_URL'),
+    ],
+
     'paymongo' => [
         'secret_key'            => env('PAYMONGO_SECRET_KEY'),
         'public_key'            => env('PAYMONGO_PUBLIC_KEY'),

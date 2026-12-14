@@ -23,6 +23,7 @@ use Database\Seeders\SecuritySettingsSeeder;
 use App\Notifications\AdminResetPasswordNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
@@ -191,6 +192,8 @@ class AdminFeaturesTest extends TestCase
 
     public function test_order_status_change_creates_a_tracking_event(): void
     {
+        config(['services.lesgo_api.base_url' => 'https://api.test/api']);
+        Http::fake(['api.test/*' => Http::response(['success' => true])]);
         $customer = User::factory()->create(['role' => 'customer', 'is_active' => true]);
         $service = Service::create([
             'code' => 'TEST-RIDE', 'name' => 'Test Ride', 'base_fare' => 50,
@@ -206,7 +209,7 @@ class AdminFeaturesTest extends TestCase
         $this->patch(route('admin.orders.status', $order), ['status' => 'accepted'])
             ->assertRedirect(route('admin.orders.show', $order));
 
-        $this->assertSame('accepted', $order->fresh()->status);
+        $this->assertSame('pending', $order->fresh()->status);
         $this->assertDatabaseHas('order_tracking_events', [
             'order_id' => $order->id,
             'event_type' => 'order_status_changed',

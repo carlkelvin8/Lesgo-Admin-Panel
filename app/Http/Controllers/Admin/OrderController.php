@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateOrderStatusRequest;
 use App\Models\Order;
 use App\Models\OrderTrackingEvent;
+use App\Services\ApiOrderStatusGateway;
 use App\Support\CsvFormatter;
 use App\Traits\SearchEscaping;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class OrderController extends Controller
@@ -74,48 +74,38 @@ class OrderController extends Controller
         return view('admin.orders.show', compact('order'));
     }
 
-    public function updateStatus(UpdateOrderStatusRequest $request, Order $order)
+    public function updateStatus(UpdateOrderStatusRequest $request, Order $order, ApiOrderStatusGateway $gateway)
     {
         $validated = $request->validated();
-
-        $statusTimestamps = [
-            'accepted' => 'accepted_at',
-            'picked_up' => 'picked_up_at',
-            'completed' => 'completed_at',
-            'cancelled' => 'cancelled_at',
-        ];
-
-        $update = ['status' => $validated['status']];
-
-        if (isset($statusTimestamps[$validated['status']])) {
-            $update[$statusTimestamps[$validated['status']]] = now();
-        }
-
-        if ($validated['status'] === 'cancelled' && ! empty($validated['cancel_reason'])) {
-            $update['cancel_reason'] = $validated['cancel_reason'];
-        }
-
         $previousStatus = $order->status;
+        $status = $validated['status'];
+        $result = $gateway->change($request->user(), $order, $status, $validated['cancel_reason'] ?? null);
+        $redirect = redirect()->route('admin.orders.show', $order);
 
-        DB::transaction(function () use ($order, $update, $validated, $previousStatus) {
-            $order->update($update);
+        if (! $result['ok']) {
+            return $redirect->withErrors(['status' => $result['message']])->withInput();
+        }
 
+        try {
             OrderTrackingEvent::create([
                 'order_id' => $order->id,
-                'user_id' => auth()->id(),
+                'user_id' => $request->user()->id,
                 'event_type' => 'order_status_changed',
-                'event_title' => 'Status changed to '.str_replace('_', ' ', $validated['status']),
-                'event_description' => "Admin changed the order status from {$previousStatus} to {$validated['status']}.",
+                'event_title' => 'Status changed to '.Order::STATUS_LABELS[$status],
+                'event_description' => "Admin changed the order status from {$previousStatus} to {$status}.",
                 'event_category' => 'order',
-                'metadata' => ['from' => $previousStatus, 'to' => $validated['status']],
+                'metadata' => ['from' => $previousStatus, 'to' => $status],
                 'is_visible_to_customer' => true,
-                'is_milestone' => in_array($validated['status'], ['accepted', 'picked_up', 'completed', 'cancelled'], true),
+                'is_milestone' => in_array($status, ['accepted', 'picked_up', 'completed', 'cancelled'], true),
                 'event_time' => now(),
             ]);
-        });
+        } catch (\Throwable $exception) {
+            report($exception);
 
-        return redirect()->route('admin.orders.show', $order)
-            ->with('success', 'Order status updated successfully.');
+            return $redirect->with('warning', 'Order status changed, but its tracking entry could not be saved.');
+        }
+
+        return $redirect->with('success', $result['message']);
     }
 
     public function uploadProof(Request $request, Order $order)
