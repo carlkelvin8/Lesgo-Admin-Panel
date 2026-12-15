@@ -53,13 +53,23 @@ class PartnerController extends Controller
         return view('admin.partners.index', compact('partners'));
     }
 
-    public function show(Partner $partner)
+    public function show(Request $request, Partner $partner)
     {
         $partner->load(['user', 'services', 'orders' => function ($q) {
             $q->latest()->take(10);
         }]);
 
-        return view('admin.partners.show', compact('partner'));
+        $registrationFee = RegistrationFeePayment::query()
+            ->where('user_id', $partner->user_id)
+            ->where('account_type', RegistrationFeePayment::TYPE_MERCHANT)
+            ->first();
+
+        if (! $registrationFee && $partner->status === 'pending' && $partner->user
+            && $request->user()->hasAdminPermission('users.manage')) {
+            $registrationFee = RegistrationFeeService::ensureMerchantFee($partner->user);
+        }
+
+        return view('admin.partners.show', compact('partner', 'registrationFee'));
     }
 
     public function create()
@@ -73,7 +83,7 @@ class PartnerController extends Controller
         $validated = $request->validate([
             'user_id' => [
                 'required',
-                Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['partner', 'partner_admin'])->whereNull('deleted_at')),
+                Rule::exists('users', 'id')->where(fn ($query) => $query->whereIn('role', ['partner', 'partner_admin', 'merchant'])->whereNull('deleted_at')),
                 Rule::unique('partners', 'user_id'),
             ],
             'name' => 'required|string|max:255',
@@ -102,7 +112,10 @@ class PartnerController extends Controller
         $validated['slug'] = Str::limit(Str::slug($validated['name']), 250, '').'-'.Str::random(5);
         $validated['status'] = 'pending';
 
-        Partner::create($validated);
+        DB::transaction(function () use ($validated) {
+            $partner = Partner::create($validated);
+            RegistrationFeeService::ensureMerchantFee($partner->user);
+        });
 
         return redirect()->route('admin.partners.index')
             ->with('success', 'Partner created successfully.');
@@ -174,10 +187,13 @@ class PartnerController extends Controller
 
         // Enforce fee + approval for merchant activation (approved ≈ active)
         $requestedStatus = $validated['status'];
-        if ($requestedStatus === 'approved' || $requestedStatus === 'active') {
+        if ($requestedStatus !== $partner->status && in_array($requestedStatus, ['approved', 'active'], true)) {
             $user = $partner->user ?? User::find($partner->user_id);
             if ($user) {
-                $fee = RegistrationFeePayment::where('user_id', $user->id)->where('account_type', 'merchant')->first();
+                $fee = RegistrationFeePayment::where('user_id', $user->id)->where('account_type', RegistrationFeePayment::TYPE_MERCHANT)->first();
+                if (! $fee && $partner->status === 'pending') {
+                    $fee = RegistrationFeeService::ensureMerchantFee($user);
+                }
                 if ($fee) {
                     if (! $fee->isFeeSatisfied()) {
                         return redirect()->route('admin.partners.show', $partner)

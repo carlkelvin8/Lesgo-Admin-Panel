@@ -80,30 +80,32 @@
     </div>
 
     <div class="lg:col-span-2 space-y-6">
-        @php $registrationFee = \App\Models\RegistrationFeePayment::where('user_id', $partner->user_id)->where('account_type', 'merchant')->first(); @endphp
         @if($registrationFee)
         <div class="bg-white rounded-xl shadow-sm p-6 border-l-4 {{ $registrationFee->is_active ? 'border-green-500' : 'border-yellow-500' }}">
-            <h3 class="font-semibold text-gray-800 mb-4">Registration Fee & Application — Merchant</h3>
+            <h3 class="font-semibold text-gray-800 mb-2">Partner Annual Registration Fee</h3>
+            <p class="text-sm text-gray-500 mb-4">₱{{ number_format(\App\Models\RegistrationFeePayment::PARTNER_ANNUAL_FEE) }} per year. Payment or a waiver covers one year.</p>
             <div class="grid grid-cols-2 gap-4 text-sm">
-                <div><p class="text-gray-500">Account Status</p><p class="font-bold {{ $registrationFee->is_active ? 'text-green-600' : 'text-red-600' }}">{{ $registrationFee->is_active ? 'Active' : 'Restricted' }} <span class="text-xs font-normal text-gray-500">({{ $registrationFee->application_status }}/{{ $registrationFee->payment_status }})</span></p><p class="text-xs text-gray-400 mt-1">{{ $registrationFee->payment_status === 'paid' && $registrationFee->application_status === 'pending' ? 'Payment Successful – Application Pending Approval' : ($registrationFee->application_status === 'approved' && $registrationFee->payment_status !== 'paid' ? 'Application Approved – Registration Fee Payment Required' : '') }}</p></div>
+                <div><p class="text-gray-500">Account Status</p><p class="font-bold">{{ $registrationFee->shouldBeActive() ? 'Active' : 'Restricted' }} <span class="text-xs font-normal text-gray-500">({{ $registrationFee->application_status }}/{{ $registrationFee->payment_status }})</span></p><p class="text-xs text-gray-400 mt-1">{{ $registrationFee->isFeeSatisfied() && $registrationFee->application_status === 'pending' ? 'Application pending approval' : ($registrationFee->isApproved() && ! $registrationFee->isFeeSatisfied() ? 'Registration fee payment or waiver required' : '') }}</p></div>
                 <div><p class="text-gray-500">Amount</p><p class="font-semibold">₱{{ number_format($registrationFee->amount,2) }} {{ $registrationFee->currency }}</p></div>
                 <div><p class="text-gray-500">Payment Status</p><span class="px-2 py-1 text-xs rounded-full {{ $registrationFee->payment_status==='paid' ? 'bg-green-100 text-green-700' : ($registrationFee->payment_status==='pending' ? 'bg-blue-100 text-blue-700' : ($registrationFee->payment_status==='failed' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700')) }}">{{ ucfirst($registrationFee->payment_status) }}</span></div>
                 <div><p class="text-gray-500">Application</p><span class="px-2 py-1 text-xs rounded-full {{ $registrationFee->application_status==='approved' ? 'bg-green-100 text-green-700' : ($registrationFee->application_status==='rejected' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700') }}">{{ ucfirst($registrationFee->application_status) }}</span></div>
                 <div class="col-span-2"><p class="text-gray-500">PayMongo Reference</p><p class="font-mono text-xs break-all">{{ $registrationFee->paymongo_reference ?? '—' }}</p>@if($registrationFee->checkout_url)<a href="{{ $registrationFee->checkout_url }}" target="_blank" class="text-xs text-blue-600 hover:underline">View Checkout URL</a>@endif</div>
                 <div><p class="text-gray-500">Payment Date</p><p class="text-sm">{{ $registrationFee->payment_date?->format('M d, Y H:i') ?? '—' }}</p></div>
                 <div><p class="text-gray-500">Activated At</p><p class="text-sm">{{ $registrationFee->activated_at?->format('M d, Y H:i') ?? '—' }}</p></div>
+                <div><p class="text-gray-500">Renewal</p><p>{{ $registrationFee->is_grandfathered ? 'Exempt' : ($registrationFee->registration_expires_at?->format('M d, Y') ?? 'One year from payment or waiver') }}</p></div>
             </div>
-            <div class="mt-4 flex gap-2">
+            @if(auth()->user()->hasAdminPermission('users.manage'))
+            <div class="mt-4 flex flex-wrap gap-2">
                 @if($registrationFee->application_status !== 'approved')
                 <form method="POST" action="{{ route('admin.registration-fees.approve', $registrationFee) }}">@csrf<button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm" onclick="return confirm('Approve? Will only activate if fee PAID. Approval does not bypass fee.')">Approve Application</button></form>
                 @endif
                 @if(!$registrationFee->isFeeSatisfied() && !$registrationFee->is_grandfathered)
-                <form method="POST" action="{{ route('admin.registration-fees.waive', $registrationFee) }}" class="flex gap-2">@csrf<input name="reason" maxlength="1000" placeholder="Waiver reason (optional)" class="rounded border px-3 py-2 text-sm"><button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm" onclick="return confirm('Waive the fee, approve this merchant, and activate the account?')">Waive &amp; Activate</button></form>
+                <form method="POST" action="{{ route('admin.registration-fees.waive', $registrationFee) }}" class="flex flex-wrap gap-2">@csrf<input name="reason" aria-label="Waiver reason" maxlength="1000" placeholder="Waiver reason (optional)" class="rounded border px-3 py-2 text-sm"><button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm" onclick="return confirm('Waive the fee, approve this merchant, and activate the account?')">Waive &amp; Activate</button></form>
                 @endif
                 @if($registrationFee->account_type === 'merchant' && !$registrationFee->is_grandfathered)
                 <form method="POST" action="{{ route('admin.registration-fees.exempt-renewal', $registrationFee) }}" class="flex flex-wrap gap-2">
                     @csrf
-                    <input name="reason" maxlength="1000" placeholder="Reason (e.g. long-time partner)" class="rounded border px-3 py-2 text-sm">
+                    <input name="reason" aria-label="Renewal exemption reason" maxlength="1000" placeholder="Reason (e.g. long-time partner)" class="rounded border px-3 py-2 text-sm">
                     <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm" onclick="return confirm('Exempt this partner from the annual renewal? They will not be asked to renew.')">Exempt from Annual Renewal</button>
                 </form>
                 @endif
@@ -111,6 +113,8 @@
                 <form method="POST" action="{{ route('admin.registration-fees.reject', $registrationFee) }}">@csrf<button type="submit" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm">Reject Application</button></form>
                 @endif
             </div>
+                <a href="{{ route('admin.registration-fees.show', $registrationFee) }}" class="inline-block mt-4 text-sm text-blue-600 hover:underline">View fee and renewal history</a>
+            @endif
         </div>
         @endif
         <div class="bg-white rounded-xl shadow-sm overflow-hidden">

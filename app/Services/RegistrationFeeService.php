@@ -5,9 +5,26 @@ namespace App\Services;
 use App\Models\RegistrationFeePayment;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class RegistrationFeeService
 {
+    public static function ensureMerchantFee(User $user): RegistrationFeePayment
+    {
+        return RegistrationFeePayment::firstOrCreate(
+            ['user_id' => $user->id, 'account_type' => RegistrationFeePayment::TYPE_MERCHANT],
+            [
+                'amount' => RegistrationFeePayment::PARTNER_ANNUAL_FEE,
+                'currency' => 'PHP',
+                'idempotency_key' => 'reg-fee-'.$user->id.'-merchant',
+                'paymongo_reference' => 'reg-fee-'.$user->id.'-merchant-'.Str::uuid(),
+                'payment_status' => RegistrationFeePayment::PAYMENT_UNPAID,
+                'application_status' => RegistrationFeePayment::APP_PENDING,
+                'is_active' => false,
+            ],
+        );
+    }
+
     public static function approveApplication(RegistrationFeePayment $payment, User $admin): RegistrationFeePayment
     {
         return DB::transaction(function () use ($payment, $admin) {
@@ -46,6 +63,7 @@ class RegistrationFeeService
     {
         return DB::transaction(function () use ($payment, $admin, $reason) {
             $locked = RegistrationFeePayment::where('id', $payment->id)->lockForUpdate()->firstOrFail();
+            $locked->renewAnnualFeeIfDue();
             if ($locked->isPaid()) {
                 throw new \DomainException('A paid registration fee cannot be changed to waived.');
             }
@@ -77,6 +95,7 @@ class RegistrationFeeService
     {
         return DB::transaction(function () use ($payment, $admin, $reason) {
             $locked = RegistrationFeePayment::where('id', $payment->id)->lockForUpdate()->firstOrFail();
+            $locked->renewAnnualFeeIfDue();
 
             if ($locked->isPaid()) {
                 throw new \DomainException('A paid registration fee cannot be changed to waived.');

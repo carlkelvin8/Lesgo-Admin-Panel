@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasAnnualPartnerFee;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class RegistrationFeePayment extends Model
 {
+    use HasAnnualPartnerFee;
+
     protected $table = 'registration_fee_payments';
 
     protected $fillable = [
@@ -85,7 +88,7 @@ class RegistrationFeePayment extends Model
 
     public function isFeeSatisfied(): bool
     {
-        return $this->isPaid() || $this->isWaived();
+        return ($this->isPaid() || $this->isWaived()) && ! $this->annualRenewalDue();
     }
 
     public function isApproved(): bool

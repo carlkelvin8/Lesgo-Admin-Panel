@@ -30,7 +30,7 @@
             @if($fee->application_status !== 'approved')
                 <form method="POST" action="{{ route('admin.registration-fees.approve', $fee) }}">@csrf<button type="submit" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg" onclick="return confirm('Approve? Account activates only if the fee is PAID or WAIVED.')">Approve Application</button></form>
             @endif
-            @if(!$fee->isPaid() && !$fee->isWaived() && !$fee->is_grandfathered)
+            @if(! $fee->isFeeSatisfied() && ! $fee->is_grandfathered)
                 <form method="POST" action="{{ route('admin.registration-fees.waive', $fee) }}" class="flex gap-2">@csrf<input aria-label="Waiver reason" name="reason" maxlength="1000" placeholder="Waiver reason (optional)" class="rounded border px-3 py-2 text-sm"><button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded-lg" onclick="return confirm('Waive the fee, approve the application, and activate the account? This is an audited admin exception.')">Waive &amp; Activate</button></form>
             @endif
             @if($fee->application_status !== 'rejected')
@@ -38,10 +38,22 @@
             @endif
         </div>
 
-        <div class="mt-6 pt-6 border-t">
-            <h4 class="font-medium mb-2">Keys never exposed to frontend</h4>
-            <p class="text-xs text-gray-500">PayMongo secret keys are not shown here. Only reference IDs and statuses are visible.</p>
-        </div>
+        @if(! empty($fee->metadata['annual_history']))
+            <div class="mt-6 pt-6 border-t">
+                <h4 class="font-medium mb-2">Annual fee history</h4>
+                @foreach(array_reverse($fee->metadata['annual_history']) as $period)
+                    <div class="border-b py-3 text-sm">
+                        <p>₱{{ number_format((float) ($period['amount'] ?? 0), 2) }} · {{ ucfirst($period['payment_status'] ?? 'unknown') }}</p>
+                        @if(! empty($period['registration_expires_at']))
+                            <p>Covered until {{ \Illuminate\Support\Carbon::parse($period['registration_expires_at'])->format('M d, Y') }}</p>
+                        @endif
+                        @if(! empty($period['waived_by']))
+                            <p>Waived by admin #{{ $period['waived_by'] }}{{ filled($period['waiver_reason'] ?? null) ? ' · '.$period['waiver_reason'] : '' }}</p>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @endif
 
         <div class="mt-6">
             <a href="{{ route('admin.registration-fees.index') }}" class="text-blue-600 hover:text-blue-800 text-sm"><i class="fas fa-arrow-left mr-1"></i> Back to registration fees</a>
