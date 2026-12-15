@@ -51,6 +51,7 @@
                 <label class="block text-sm font-medium text-gray-700 mb-1">Role</label>
                 <select aria-label="Role" name="role" class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:border-blue-500 outline-none">
                     @foreach(array_unique(['customer', 'driver', 'partner_admin', 'admin', $user->role]) as $role)
+                        @continue($role === 'admin' && ! auth()->user()->isSuperAdmin())
                         <option value="{{ $role }}" {{ old('role', $user->role) === $role ? 'selected' : '' }}>{{ \App\Models\User::ROLE_LABELS[$role] ?? ucfirst($role) }}{{ $role === 'partner' ? ' (older account)' : '' }}</option>
                     @endforeach
                 </select>

@@ -109,7 +109,7 @@
                         <td class="px-6 py-4 text-gray-500 text-xs" data-label="Joined">{{ $user->created_at->diffForHumans() }}</td>
                         <td class="px-6 py-4 text-right whitespace-nowrap" data-label="Actions">
                             <a href="{{ route('admin.users.show', $user) }}" class="text-blue-600 hover:text-blue-800 mr-2" title="View"><i class="fas fa-eye"></i></a>
-                            @if(auth()->user()->hasAdminPermission('users.manage') && ! $user->trashed())
+                            @if(auth()->user()->hasAdminPermission('users.manage') && ! $user->trashed() && (! $user->isAdmin() || auth()->user()->isSuperAdmin()))
                                 <a href="{{ route('admin.users.edit', $user) }}" class="text-yellow-600 hover:text-yellow-800 mr-2" title="Edit"><i class="fas fa-edit"></i></a>
                                 @unless($user->is(auth()->user()))
                                     <button type="button" class="text-red-600 hover:text-red-800" title="Delete"

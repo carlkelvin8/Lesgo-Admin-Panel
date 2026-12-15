@@ -11,7 +11,8 @@ class UpdateUserRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()->isSuperAdmin()
+            || (! $this->route('user')->isAdmin() && $this->input('role') !== 'admin');
     }
 
     public function rules(): array

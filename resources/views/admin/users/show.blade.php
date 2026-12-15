@@ -3,7 +3,7 @@
 @section('header', 'User Details')
 
 @section('actions')
-@if(auth()->user()->hasAdminPermission('users.manage') && ! $user->trashed())
+@if(auth()->user()->hasAdminPermission('users.manage') && ! $user->trashed() && (! $user->isAdmin() || auth()->user()->isSuperAdmin()))
 <a href="{{ route('admin.users.edit', $user) }}" class="bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-2 rounded-lg text-sm"><i class="fas fa-edit mr-1"></i> Edit</a>
 @unless($user->is(auth()->user()) || $user->trashed())
 <x-confirm-action :action="route('admin.users.toggle', $user)"

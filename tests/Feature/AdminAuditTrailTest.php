@@ -35,7 +35,23 @@ class AdminAuditTrailTest extends TestCase
         $log = AuditLog::where('action', 'update_user_permissions')->first();
         $this->assertNotNull($log, 'privilege change was not audited');
         $this->assertSame($super->id, $log->user_id);
+        $this->assertSame($target->id, (int) $log->resource_id);
+        $this->assertSame('operations', $log->old_values['admin_role']);
+        $this->assertSame('support', $log->new_values['admin_role']);
         $this->assertNotNull($log->occurred_at);
+    }
+
+    public function test_delegated_user_management_preserves_the_admin_account_boundary(): void
+    {
+        $operator = User::factory()->create([
+            'role' => 'admin', 'admin_role' => 'operations', 'admin_permissions' => ['users.manage'], 'is_active' => true,
+        ]);
+        $administrator = User::factory()->create(['role' => 'admin', 'admin_role' => 'super_admin', 'is_active' => true]);
+        $customer = User::factory()->create(['role' => 'customer']);
+
+        $this->actingAs($operator);
+        $this->get(route('admin.users.edit', $administrator))->assertForbidden();
+        $this->get(route('admin.users.edit', $customer))->assertOk()->assertDontSee('value="admin"', false);
     }
 
     public function test_audit_entries_get_occurred_at_even_when_the_writer_omits_it(): void

@@ -188,6 +188,8 @@ class UserController extends Controller
 
     public function edit(User $user)
     {
+        abort_if($user->isAdmin() && ! auth()->user()->isSuperAdmin(), 403);
+
         return view('admin.users.edit', [
             'user' => $user,
             'adminRoles' => $this->orderedAdminRoles(),
@@ -280,57 +282,71 @@ class UserController extends Controller
                 ->withErrors(['admin_role' => 'At least one active super administrator must remain.']);
         }
 
-        $oldPerms = $user->admin_permissions;
-        $user->fill($validated);
-        if ($user->isDirty('phone_number')) {
-            $user->phone_verified_at = null;
-        }
-        $user->save();
-        app(\App\Services\DashboardService::class)->flushCache();
+        DB::transaction(function () use ($request, $user, $validated, $passwordChanged) {
+            $account = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_if($account->isAdmin() && ! $request->user()->isSuperAdmin(), 403);
 
-        if ($passwordChanged) {
-            $user->forceFill(['remember_token' => null])->save();
-
-            if (Schema::hasTable('personal_access_tokens')) {
-                DB::table('personal_access_tokens')
-                    ->where('tokenable_type', User::class)
-                    ->where('tokenable_id', $user->id)
-                    ->delete();
+            $accessFields = ['role', 'admin_role', 'admin_permissions'];
+            $oldAccess = $account->only($accessFields);
+            $wasAdmin = $account->isAdmin();
+            $account->fill($validated);
+            if ($account->isDirty('phone_number')) {
+                $account->phone_verified_at = null;
             }
-
-            if (Schema::hasTable('refresh_tokens')) {
-                DB::table('refresh_tokens')
-                    ->where('user_id', $user->id)
-                    ->whereNull('revoked_at')
-                    ->update(['revoked_at' => now()]);
+            if ($passwordChanged) {
+                $account->remember_token = null;
             }
+            $account->save();
 
-            if (Schema::hasTable('sessions') && Schema::hasColumn('sessions', 'user_id')) {
-                DB::table('sessions')->where('user_id', $user->id)->delete();
-            }
-        }
-
-        // Audit max level
-        try {
-            if (($oldPerms ?? null) !== ($validated['admin_permissions'] ?? null) || ($user->wasChanged('admin_role'))) {
+            $newAccess = $account->only($accessFields);
+            if (($wasAdmin || $account->isAdmin()) && $oldAccess !== $newAccess) {
                 AuditLog::create([
-                    'user_id' => $request->user()?->id,
+                    'user_id' => $request->user()->id,
+                    'event_type' => 'admin_action',
+                    'event_category' => 'user_management',
                     'action' => 'update_user_permissions',
-                    'auditable_type' => User::class,
-                    'auditable_id' => $user->id,
-                    'old_values' => ['admin_role' => $user->getOriginal('admin_role'), 'admin_permissions' => $oldPerms],
-                    'new_values' => ['admin_role' => $validated['admin_role'] ?? null, 'admin_permissions' => $validated['admin_permissions'] ?? null],
+                    'description' => 'Administrator access was updated.',
+                    'resource_type' => 'User',
+                    'resource_id' => $account->id,
+                    'old_values' => $oldAccess,
+                    'new_values' => $newAccess,
                     'ip_address' => $request->ip(),
                     'user_agent' => $request->userAgent(),
                 ]);
             }
-        } catch (\Throwable $e) {
-        }
+
+            if ($passwordChanged) {
+                $this->revokeAccountSessions($account);
+            }
+        });
+
+        app(\App\Services\DashboardService::class)->flushCache();
 
         return redirect()->route('admin.users.show', $user)
             ->with($permsIgnored ? 'warning' : 'success', $permsIgnored
                 ? 'Extra permissions were ignored — Super Admin always has full access.'
                 : 'User updated successfully.');
+    }
+
+    private function revokeAccountSessions(User $user): void
+    {
+        if (Schema::hasTable('personal_access_tokens')) {
+            DB::table('personal_access_tokens')
+                ->where('tokenable_type', User::class)
+                ->where('tokenable_id', $user->id)
+                ->delete();
+        }
+
+        if (Schema::hasTable('refresh_tokens')) {
+            DB::table('refresh_tokens')
+                ->where('user_id', $user->id)
+                ->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+        }
+
+        if (Schema::hasTable('sessions') && Schema::hasColumn('sessions', 'user_id')) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
     }
 
     public function verifyPhone(Request $request, User $user)
@@ -364,6 +380,8 @@ class UserController extends Controller
 
     public function toggleStatus(User $user)
     {
+        abort_if($user->isAdmin() && ! auth()->user()->isSuperAdmin(), 403);
+
         if ($user->is(auth()->user()) && $user->is_active) {
             return back()->withErrors(['user' => 'You cannot deactivate your own admin account.']);
         }
@@ -385,6 +403,8 @@ class UserController extends Controller
 
     public function destroy(User $user)
     {
+        abort_if($user->isAdmin() && ! auth()->user()->isSuperAdmin(), 403);
+
         if ($user->is(auth()->user())) {
             return back()->withErrors(['user' => 'You cannot delete your own admin account.']);
         }

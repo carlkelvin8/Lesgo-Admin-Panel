@@ -11,7 +11,7 @@ class StoreUserRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->input('role') !== 'admin' || $this->user()->isSuperAdmin();
     }
 
     public function rules(): array
