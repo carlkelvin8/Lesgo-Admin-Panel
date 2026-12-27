@@ -239,7 +239,7 @@ class AdminFeaturesTest extends TestCase
             'paid_at' => now(),
         ]);
 
-        $date = today()->toDateString();
+        $date = today(DailyReport::TIMEZONE)->toDateString();
         $this->post(route('admin.reports.generate'), ['report_date' => $date])
             ->assertRedirect(route('admin.reports.daily', $date));
 

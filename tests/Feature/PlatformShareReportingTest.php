@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\DailyReport;
 use App\Models\Order;
 use App\Models\RevenueAnalytics;
 use App\Models\User;
@@ -81,7 +82,7 @@ class PlatformShareReportingTest extends TestCase
         $this->completed(60, null, 12);
         $this->completed(100, 140, 28);
 
-        $report = $this->get(route('admin.reports.daily', today()->toDateString()))->assertOk()->viewData('report');
+        $report = $this->get(route('admin.reports.daily', today(DailyReport::TIMEZONE)->toDateString()))->assertOk()->viewData('report');
 
         $this->assertEqualsWithDelta(100, $report->avg_fare, 0.001);
     }
