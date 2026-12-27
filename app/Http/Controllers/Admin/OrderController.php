@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateOrderStatusRequest;
+use App\Models\DailyReport;
 use App\Models\Order;
 use App\Services\ApiOrderStatusGateway;
 use App\Support\CsvFormatter;
@@ -56,11 +57,11 @@ class OrderController extends Controller
         }
 
         if ($request->filled('date_from')) {
-            $query->where('created_at', '>=', $request->date_from);
+            $query->where('created_at', '>=', DailyReport::dayBounds($request->input('date_from'))[0]);
         }
 
         if ($request->filled('date_to')) {
-            $query->where('created_at', '<=', $request->date_to.' 23:59:59');
+            $query->where('created_at', '<=', DailyReport::dayBounds($request->input('date_to'))[1]);
         }
 
         return $query;
@@ -112,7 +113,7 @@ class OrderController extends Controller
 
         $headers = [
             'Content-Type' => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="orders_export_'.now()->format('Y-m-d_His').'.csv"',
+            'Content-Disposition' => 'attachment; filename="orders_export_'.now(DailyReport::TIMEZONE)->format('Y-m-d_His').'.csv"',
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
         ];
 
@@ -130,7 +131,7 @@ class OrderController extends Controller
                         CsvFormatter::cell($order->status),
                         CsvFormatter::cell($order->payment_status),
                         $order->actual_fare ?? $order->estimated_fare,
-                        $order->created_at->format('Y-m-d H:i:s'),
+                        $order->created_at->inPhilippineTime()->format('Y-m-d H:i:s'),
                     ]);
                 }
             });

@@ -117,11 +117,10 @@ class ReportController extends Controller
             'total_orders' => (clone $orders)->count(),
             'completed_orders' => (clone $orders)->where('status', 'completed')->count(),
             'cancelled_orders' => (clone $orders)->where('status', 'cancelled')->count(),
-            'new_users' => User::whereBetween('created_at', [$start, $end])->count(),
-            'new_drivers' => DriverProfile::whereBetween('created_at', [$start, $end])->count(),
+            ...$this->newAccounts($start, $end),
             'total_revenue' => $this->revenueOf($revenueQuery, $revenueSource),
             'avg_fare' => (clone $orders)->where('status', 'completed')->avg(DB::raw('COALESCE(actual_fare, estimated_fare)')) ?? 0,
-            'total_distance_km' => (int) round(((clone $orders)->sum('actual_distance_m') ?? 0) / 1000),
+            'total_distance_km' => (int) round((clone $orders)->where('status', 'completed')->sum('actual_distance_m') / 1000),
         ];
 
         $reportValues = [...$values, 'meta' => ['generated_by' => auth()->id(), 'generated_at' => now()->toIso8601String()]];
@@ -171,6 +170,22 @@ class ReportController extends Controller
         ])->save();
     }
 
+    /**
+     * Counted like the API's nightly job, which fills the same daily report:
+     * riders are not counted again as users.
+     *
+     * @return array{new_users: int, new_drivers: int}
+     */
+    private function newAccounts(\Carbon\Carbon $start, \Carbon\Carbon $end): array
+    {
+        $accounts = User::withTrashed()->whereBetween('created_at', [$start, $end]);
+
+        return [
+            'new_users' => (clone $accounts)->where('role', '!=', 'driver')->count(),
+            'new_drivers' => (clone $accounts)->where('role', 'driver')->count(),
+        ];
+    }
+
     public function daily(Request $request, string $date)
     {
         [$start, $end] = DailyReport::dayBounds($date);
@@ -183,11 +198,9 @@ class ReportController extends Controller
         $totalOrders = (clone $orders)->count();
         $completedOrders = (clone $orders)->where('status', 'completed')->count();
         $cancelledOrders = (clone $orders)->where('status', 'cancelled')->count();
-        $newUsers = User::whereBetween('created_at', [$start, $end])->count();
-        $newDrivers = DriverProfile::whereBetween('created_at', [$start, $end])->count();
         $totalRevenue = $this->revenueOf($revenueQuery, $revenueSource);
         $avgFare = (clone $orders)->where('status', 'completed')->avg(DB::raw('COALESCE(actual_fare, estimated_fare)')) ?? 0;
-        $totalDistanceKm = (int) round(((clone $orders)->sum('actual_distance_m') ?? 0) / 1000);
+        $totalDistanceKm = (int) round((clone $orders)->where('status', 'completed')->sum('actual_distance_m') / 1000);
 
         $stored = DailyReport::where('report_date', $date)->first();
 
@@ -196,8 +209,7 @@ class ReportController extends Controller
             'total_orders' => $totalOrders,
             'completed_orders' => $completedOrders,
             'cancelled_orders' => $cancelledOrders,
-            'new_users' => $newUsers,
-            'new_drivers' => $newDrivers,
+            ...$this->newAccounts($start, $end),
             'total_revenue' => $totalRevenue,
             'avg_fare' => (float) $avgFare,
             'total_distance_km' => $totalDistanceKm,
