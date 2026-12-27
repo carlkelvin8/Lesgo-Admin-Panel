@@ -148,9 +148,9 @@ class PhoneVerificationAndOrdersTest extends TestCase
         });
         // The token only lived for that one request.
         $this->assertDatabaseCount('personal_access_tokens', 0);
-        // The API, not the panel, changes the row; the panel records who did it.
+        // The API, not the panel, changes the row and records who did it.
         $this->assertSame('accepted', $order->fresh()->status);
-        $this->assertDatabaseHas('order_tracking_events', ['order_id' => $order->id, 'event_type' => 'order_status_changed']);
+        $this->assertDatabaseMissing('order_tracking_events', ['order_id' => $order->id]);
     }
 
     public function test_api_refusal_is_shown_and_nothing_is_recorded(): void

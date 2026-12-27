@@ -385,7 +385,7 @@ class AdminFunctionalWorkflowsTest extends TestCase
             ->assertSee('<input type="hidden" name="_method" value="PATCH">', false);
     }
 
-    public function test_order_cancellation_requires_a_reason_and_creates_a_tracking_event(): void
+    public function test_order_cancellation_requires_a_reason_and_leaves_the_timeline_entry_to_the_api(): void
     {
         config(['services.lesgo_api.base_url' => 'https://api.test/api']);
         Http::fake(['api.test/*' => Http::response(['success' => true])]);
@@ -394,7 +394,8 @@ class AdminFunctionalWorkflowsTest extends TestCase
         $this->patch(route('admin.orders.status', $order), ['status' => 'cancelled', 'cancel_reason' => 'Customer requested cancellation'])->assertSessionHas('success');
         $this->assertSame($order->status, $order->fresh()->status);
         $this->assertNull($order->fresh()->cancelled_at);
-        $this->assertDatabaseHas('order_tracking_events', ['order_id' => $order->id, 'event_type' => 'order_status_changed']);
+        // The API writes the timeline entry; a second one here would show the change twice.
+        $this->assertDatabaseMissing('order_tracking_events', ['order_id' => $order->id]);
     }
 
     public function test_administrator_can_revoke_only_their_own_other_sessions(): void

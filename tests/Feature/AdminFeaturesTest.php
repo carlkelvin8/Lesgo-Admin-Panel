@@ -190,7 +190,7 @@ class AdminFeaturesTest extends TestCase
             ->assertSee('We are checking this for you now.');
     }
 
-    public function test_order_status_change_creates_a_tracking_event(): void
+    public function test_order_status_change_leaves_the_timeline_entry_to_the_api(): void
     {
         config(['services.lesgo_api.base_url' => 'https://api.test/api']);
         Http::fake(['api.test/*' => Http::response(['success' => true])]);
@@ -210,11 +210,8 @@ class AdminFeaturesTest extends TestCase
             ->assertRedirect(route('admin.orders.show', $order));
 
         $this->assertSame('pending', $order->fresh()->status);
-        $this->assertDatabaseHas('order_tracking_events', [
-            'order_id' => $order->id,
-            'event_type' => 'order_status_changed',
-            'user_id' => $this->admin->id,
-        ]);
+        // The API writes the timeline entry; a second one here would show the change twice.
+        $this->assertDatabaseMissing('order_tracking_events', ['order_id' => $order->id]);
         $this->get(route('admin.orders.show', $order))->assertOk()->assertSee('Tracking Timeline');
     }
 
