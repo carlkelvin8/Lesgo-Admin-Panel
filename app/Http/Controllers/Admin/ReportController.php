@@ -120,7 +120,7 @@ class ReportController extends Controller
             'new_users' => User::whereBetween('created_at', [$start, $end])->count(),
             'new_drivers' => DriverProfile::whereBetween('created_at', [$start, $end])->count(),
             'total_revenue' => $this->revenueOf($revenueQuery, $revenueSource),
-            'avg_fare' => (clone $orders)->where('status', 'completed')->avg('actual_fare') ?? 0,
+            'avg_fare' => (clone $orders)->where('status', 'completed')->avg(DB::raw('COALESCE(actual_fare, estimated_fare)')) ?? 0,
             'total_distance_km' => (int) round(((clone $orders)->sum('actual_distance_m') ?? 0) / 1000),
         ];
 
@@ -187,7 +187,7 @@ class ReportController extends Controller
         $newUsers = User::whereBetween('created_at', [$start, $end])->count();
         $newDrivers = DriverProfile::whereBetween('created_at', [$start, $end])->count();
         $totalRevenue = $this->revenueOf($revenueQuery, $revenueSource);
-        $avgFare = (clone $orders)->where('status', 'completed')->avg('actual_fare') ?? 0;
+        $avgFare = (clone $orders)->where('status', 'completed')->avg(DB::raw('COALESCE(actual_fare, estimated_fare)')) ?? 0;
         $totalDistanceKm = (int) round(((clone $orders)->sum('actual_distance_m') ?? 0) / 1000);
 
         $stored = DailyReport::where('report_date', $date)->first();
@@ -260,6 +260,10 @@ class ReportController extends Controller
             return $this->liveRevenue($request);
         }
 
+        // LeSgo's share is part of the gross amount: list it, but never add it on top.
+        $byTypeQuery = clone $query;
+        $query->where('revenue_type', 'gross');
+
         $summary = (clone $query)
             ->select(
                 DB::raw('SUM(amount) as total_revenue'),
@@ -276,7 +280,7 @@ class ReportController extends Controller
             return $this->liveRevenue($request);
         }
 
-        $byType = (clone $query)
+        $byType = $byTypeQuery
             ->select('revenue_type', DB::raw('SUM(amount) as total_amount'), DB::raw('SUM(transaction_count) as total_transactions'))
             ->groupBy('revenue_type')
             ->orderByDesc('total_amount')
@@ -378,7 +382,7 @@ class ReportController extends Controller
             ])->values();
 
             $bySource = (clone $paid)
-                ->select('payment_method as revenue_source', DB::raw('SUM(COALESCE(actual_fare, estimated_fare, 0)) as total_amount'), DB::raw('COUNT(*) as total_transactions'), DB::raw('AVG(actual_fare) as avg_transaction'))
+                ->select('payment_method as revenue_source', DB::raw('SUM(COALESCE(actual_fare, estimated_fare, 0)) as total_amount'), DB::raw('COUNT(*) as total_transactions'), DB::raw('AVG(COALESCE(actual_fare, estimated_fare, 0)) as avg_transaction'))
                 ->groupBy('payment_method')
                 ->orderByDesc('total_amount')
                 ->get();
@@ -415,6 +419,13 @@ class ReportController extends Controller
         $byType = collect([
             (object) ['revenue_type' => 'gross', 'total_amount' => $total, 'total_transactions' => $count],
         ]);
+        if ($source === 'orders') {
+            $byType->push((object) [
+                'revenue_type' => 'platform_fee',
+                'total_amount' => (float) (clone $paid)->sum('platform_share'),
+                'total_transactions' => $count,
+            ]);
+        }
 
         $summary = (object) [
             'total_revenue' => $total,

@@ -39,11 +39,11 @@
                 </div>
                 <div class="bg-gray-50 rounded-lg p-3 text-center">
                     <p class="text-xs text-gray-500">Actual</p>
-                    <p class="text-lg font-bold text-green-600">₱{{ number_format($order->actual_fare ?? 0, 2) }}</p>
+                    <p class="text-lg font-bold text-green-600">{{ $order->actual_fare === null ? '—' : '₱'.number_format($order->actual_fare, 2) }}</p>
                 </div>
                 <div class="bg-gray-50 rounded-lg p-3 text-center">
                     <p class="text-xs text-gray-500">Platform Fee</p>
-                    <p class="text-lg font-bold text-blue-600">₱{{ number_format($order->platform_fee, 2) }}</p>
+                    <p class="text-lg font-bold text-blue-600">₱{{ number_format((float) $order->platform_share, 2) }}</p>
                 </div>
                 <div class="bg-gray-50 rounded-lg p-3 text-center">
                     <p class="text-xs text-gray-500">Driver Share</p>

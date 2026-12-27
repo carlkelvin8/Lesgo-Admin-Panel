@@ -78,12 +78,14 @@ class AnalyticsController extends Controller
                 ->get(),
             collect()
         );
-        $storedRevenueTotal = (float) $tableRevenue->sum('total_amount');
+        // The platform fee is part of the gross amount, so only gross counts.
+        $storedGross = $tableRevenue->where('revenue_type', 'gross');
+        $storedRevenueTotal = (float) $storedGross->sum('total_amount');
 
         if ($tableRevenue->isNotEmpty() && $storedRevenueTotal > 0) {
             $revenueByType     = $tableRevenue;
             $totalRevenue      = $storedRevenueTotal;
-            $totalTransactions = (int) $tableRevenue->sum('total_transactions');
+            $totalTransactions = (int) $storedGross->sum('total_transactions');
         } else {
             $revenueByType     = $this->revenueByTypeLive($revenue30, $srcName);
             $totalRevenue      = $liveRevenue;
